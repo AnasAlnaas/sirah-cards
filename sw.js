@@ -3,7 +3,7 @@
    السياسة: ملفات الموقع «الشبكة أولاً» حتى يظهر أي تحديث فور رفعه،
             والذاكرة احتياطٌ عند الانقطاع. الخطوط «الذاكرة أولاً».
    =========================================================== */
-const CACHE = 'sirah-cards-v3';
+const CACHE = 'sirah-cards-v4';
 const SHELL = [
   '/', '/index.html', '/game.js', '/questions.js',
   '/favicon.svg', '/manifest.webmanifest', '/og.png'

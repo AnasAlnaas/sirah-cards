@@ -392,11 +392,46 @@ function askQuestion(i){
   $('answers').innerHTML = order.map((o,k) =>
     `<button class="ans" data-k="${k}"><span class="k">${AR[k]}</span><span>${esc(o.t)}</span></button>`).join('');
   $('answers').querySelectorAll('.ans').forEach(b =>
-    b.onclick = () => answer(i, order, +b.dataset.k));
+    b.onclick = () => selectPick(+b.dataset.k));
 
   setupLifeline(order);
   openOverlay();
-  startTimer(() => answer(i, order, -1));
+  beginPicking(i, order);
+}
+
+/* ================= الاختيار المؤجَّل =================
+   مع المؤقّت: يُحفظ الاختيار ويُسرع الوقت، ويستطيع اللاعب تغييره حتى ينتهي.
+   وبلا مؤقّت: يُحكم على الإجابة فور اختيارها. */
+let picking = null;           // {i, order, pick}
+function beginPicking(i, order){
+  timerSpeed = 1;
+  picking = { i, order, pick: -1 };
+  $('pickhint').textContent = 'اختر إجابتك — تستطيع تغييرها، وتُكشف النتيجة عند انتهاء الوقت';
+  $('pickhint').hidden = !qTime;
+  startTimer(finishPicking);
+}
+function selectPick(k){
+  if(!picking || paused) return;
+  const btns = [...$('answers').querySelectorAll('.ans')];
+  if(!btns[k] || btns[k].disabled) return;
+  picking.pick = k;
+  if(!qTime){ finishPicking(); return; }
+  btns.forEach((b, j) => {
+    b.classList.toggle('picked', j === k);
+    b.setAttribute('aria-pressed', String(j === k));
+  });
+  $('pickhint').textContent = 'اختيارك محفوظ والوقت يُسرع — تستطيع تغييره حتى ينتهي';
+  setTimerSpeed(PICKED_SPEED);
+}
+function finishPicking(){
+  if(!picking) return;
+  const { i, order, pick } = picking;
+  picking = null;
+  $('pickhint').hidden = true;
+  $('answers').querySelectorAll('.ans').forEach(b => {
+    b.classList.remove('picked'); b.removeAttribute('aria-pressed');
+  });
+  answer(i, order, pick);
 }
 
 /* ================= النافذة والتركيز ================= */
@@ -485,7 +520,7 @@ function freezeBar(){
 }
 function unfreezeBar(){
   const fill = $('tfill');
-  requestAnimationFrame(() => { fill.style.transition = 'transform 1s linear'; });
+  requestAnimationFrame(() => { fill.style.transition = barTransition(); });
 }
 $('pause').onclick  = doPause;
 $('pauseQ').onclick = doPause;
@@ -496,7 +531,7 @@ $('quit').onclick = () => openModal({
   text  : 'ستُعرض النتيجة على ما لُعب حتى الآن، مع مراجعة الأسئلة.',
   ok    : 'إنهاء وعرض النتيجة',
   cancel: 'متابعة اللعب',
-  onOk  : () => { closeModal(); closeOverlay(); locked = false; finish(); },
+  onOk  : () => { closeModal(); closeOverlay(); locked = false; picking = null; finish(); },
   onCancel: closeModal
 });
 
@@ -519,6 +554,14 @@ function useLifeline(){
   const btns = $('answers').querySelectorAll('.ans');
   wrong.slice(0, 2).forEach(k => {
     if(btns[k]){ btns[k].classList.add('gone'); btns[k].disabled = true; }
+    // حُذف الخيار الذي كان قد اختاره؟ يرجع بلا اختيار
+    if(picking && picking.pick === k){
+      picking.pick = -1;
+      btns[k].classList.remove('picked');
+      btns[k].removeAttribute('aria-pressed');
+      $('pickhint').textContent = 'حُذف اختيارك — اختر من جديد';
+      setTimerSpeed(1);
+    }
   });
 
   $('lifeline').disabled = true;
@@ -545,13 +588,24 @@ function startTimer(onEnd){
   fill.style.transition = 'none';
   fill.style.transform = 'scaleX(1)';
   clock.textContent = toAr(left);
-  requestAnimationFrame(() => { fill.style.transition = 'transform 1s linear'; });
+  requestAnimationFrame(() => { fill.style.transition = barTransition(); });
+  runTimer();
+}
+/* بعد الاختيار يُسرع الوقت، وبلا اختيار يمضي كالمعتاد */
+const PICKED_SPEED = 3;
+let timerSpeed = 1;
+const barTransition = () => `transform ${1 / timerSpeed}s linear`;
+function setTimerSpeed(s){
+  if(timerSpeed === s) return;           // تغيير الاختيار لا يعيد العدّ
+  timerSpeed = s;
+  if(!timerId) return;
+  $('tfill').style.transition = barTransition();
   runTimer();
 }
 function runTimer(){
   stopTimer();
   if(!qTime) return;
-  timerId = setInterval(tick, 1000);
+  timerId = setInterval(tick, 1000 / timerSpeed);
 }
 function stopTimer(){
   if(timerId){ clearInterval(timerId); timerId = null; }
